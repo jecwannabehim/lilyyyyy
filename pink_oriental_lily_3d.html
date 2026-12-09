@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lilium Orientalis — Glowing ASCII 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #020105;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: rgba(255, 236, 245, 0.88);
+      user-select: none;
+    }
+
+    /* Kanvas penuh layar dengan touch-action: none agar nyaman diputar di HP */
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Overlay editorial minimalis */
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      padding: clamp(18px, 3.5vw, 34px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: opacity 0.45s ease;
+      z-index: 10;
+    }
+
+    .hud.hidden {
+      opacity: 0;
+    }
+
+    .header-tag {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .header-tag .latin {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(17px, 2.3vw, 24px);
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(255, 235, 244, 0.92);
+      text-shadow: 0 2px 18px rgba(255, 95, 175, 0.35);
+    }
+
+    .header-tag .sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(255, 198, 224, 0.58);
+    }
+
+    .header-tag .rule {
+      width: 48px;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(255, 170, 214, 0.72), transparent);
+      margin-top: 3px;
+    }
+
+    .footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+    }
+
+    .meta-note {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      color: rgba(255, 214, 234, 0.48);
+      line-height: 1.6;
+    }
+
+    .controls {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(14, 8, 19, 0.62);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 175, 216, 0.18);
+      border-radius: 999px;
+      padding: 5px 8px;
+    }
+
+    .btn {
+      background: transparent;
+      border: none;
+      color: rgba(255, 230, 242, 0.82);
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.04em;
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .btn:hover {
+      background: rgba(255, 138, 196, 0.22);
+      color: #ffffff;
+    }
+
+    .btn.active {
+      background: rgba(255, 120, 185, 0.24);
+      color: #ffdcf0;
+    }
+
+    .unhide-btn {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 20;
+      background: rgba(16, 9, 22, 0.64);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 182, 219, 0.24);
+      color: rgba(255, 228, 242, 0.85);
+      font-size: 11px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .unhide-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .error-box {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      color: #ffd6e8;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="glcanvas"></canvas>
+
+  <div class="hud" id="hud">
+    <div class="header-tag">
+      <div class="latin">Lilium Orientalis</div>
+      <div class="sub">Var. Rosea · Luminous ASCII Point-Cloud</div>
+      <div class="rule"></div>
+    </div>
+
+    <div class="footer-bar">
+      <div class="meta-note">
+        Drag / Touch: Putar 3D · Scroll / Pinch: Zoom
+      </div>
+      <div class="controls">
+        <button class="btn" id="btnReplay" title="Ulangi animasi tumbuh & mekar">Mekar Ulang</button>
+        <button class="btn active" id="btnWeb" title="Tampilkan / sembunyikan jaring benang horizontal">Benang</button>
+        <button class="btn" id="btnReset" title="Reset sudut kamera">Reset</button>
+        <button class="btn" id="btnHide" title="Sembunyikan teks layar (Tombol H)">Bersih</button>
+      </div>
+    </div>
+  </div>
+
+  <button class="unhide-btn" id="btnShow">Tampilkan UI</button>
+
+  <script>
+    // Pastikan animasi dimulai setelah seluruh dokumen & font siap
+    window.onload = function () {
+      try {
+        initAsciiLily();
+      } catch (err) {
+        console.error(err);
+        document.body.innerHTML =
+          '<div class="error-box">Gagal memuat WebGL: ' + String(err.message || err) + '</div>';
+      }
+    };
+
+    function initAsciiLily() {
+      const canvas = document.getElementById("glcanvas");
+      const gl = canvas.getContext("webgl", {
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance"
+      });
+
+      if (!gl) {
+        throw new Error("Browser atau perangkat ini tidak mendukung WebGL.");
+      }
+
+      // =========================================================================
+      // 1. PRNG DETERMINISTIK & UTILITAS MATEMATIKA VEKTOR 3D
+      // =========================================================================
+      let seed = 884219;
+      function rand() {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      function randRange(min, max) {
+        return min + (max - min) * rand();
+      }
+      function clamp(x, lo, hi) {
+        return Math.max(lo, Math.min(hi, x));
+      }
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+      function lerp3(c1, c2, t) {
+        return [
+          lerp(c1[0], c2[0], t),
+          lerp(c1[1], c2[1], t),
+          lerp(c1[2], c2[2], t)
+        ];
+      }
+
+      const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+      const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+      const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const cross = (a, b) => [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0]
+      ];
+      function norm(a) {
+        const len = Math.hypot(a[0], a[1], a[2]) || 1e-8;
+        return [a[0] / len, a[1] / len, a[2] / len];
+      }
+      function makeBasis(axis) {
+        const z = norm(axis);
+        const ref = Math.abs(z[1]) < 0.92 ? [0, 1, 0] : [1, 0, 0];
+        const x = norm(cross(ref, z));
+        const y = norm(cross(z, x));
+        return { x, y, z };
+      }
+
+      // Kurva Bezier kubik untuk batang & percabangan organik
+      function cubicBezier(p0, p1, p2, p3, t) {
+        const it = 1 - t;
+        const b0 = it * it * it;
+        const b1 = 3 * it * it * t;
+        const b2 = 3 * it * t * t;
+        const b3 = t * t * t;
+        return [
+          b0 * p0[0] + b1 * p1[0] + b2 * p2[0] + b3 * p3[0],
+          b0 * p0[1] + b1 * p1[1] + b2 * p2[1] + b3 * p3[1],
+          b0 * p0[2] + b1 * p1[2] + b2 * p2[2] + b3 * p3[2]
+        ];
+      }
+
+      // =========================================================================
+      // 2. PEMBUATAN TEKSTUR ATLAS KARAKTER ASCII BERCAHAYA (16 GLIF MONOSPACE)
+      // =========================================================================
+      // Indeks 0..15 diurutkan berdasarkan karakter visual:
+      // 0:'.' 1:':' 2:'-' 3:'~' 4:'+' 5:'*' 6:'=' 7:'v'
+      // 8:'x' 9:'o' 10:'%' 11:'#' 12:'&' 13:'@' 14:'|' 15:'/'
+      const ASCII_GLYPHS = [".", ":", "-", "~", "+", "*", "=", "v", "x", "o", "%", "#", "&", "@", "|", "/"];
+
+      function createAsciiAtlasTexture() {
+        const cellSize = 64;
+        const count = ASCII_GLYPHS.length;
+        const atlas = document.createElement("canvas");
+        atlas.width = cellSize * count;
+        atlas.height = cellSize;
+        const ctx = atlas.getContext("2d");
+
+        ctx.clearRect(0, 0, atlas.width, atlas.height);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = '700 44px "JetBrains Mono", "Courier New", monospace';
+
+        for (let i = 0; i < count; i++) {
+          const cx = i * cellSize + cellSize * 0.5;
+          const cy = cellSize * 0.53;
+          const ch = ASCII_GLYPHS[i];
+
+          // Lapisan pendaran lembut (glow) di sekitar karakter ASCII
+          ctx.save();
+          ctx.shadowColor = "rgba(255, 255, 255, 0.95)";
+          ctx.shadowBlur = 11;
+          ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+          ctx.fillText(ch, cx, cy);
+          ctx.restore();
+
+          // Lapisan inti karakter ASCII yang tajam & terbaca jelas
+          ctx.fillStyle = "rgba(255, 255, 255, 1.0)";
+          ctx.fillText(ch, cx, cy);
+        }
+
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        // UNPACK_FLIP_Y_WEBGL tetap false agar cocok dengan gl_PointCoord.y (0 = atas)
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return tex;
+      }
+
+      const asciiAtlasTex = createAsciiAtlasTexture();
+
+      // =========================================================================
+      // 3. PENAMPUNG RIBUAN TITIK ASCII, BULU TEPI (HALO), & BENANG HORIZONTAL (CONN)
+      // =========================================================================
+      const asciiPos = [];
+      const asciiCol = [];
+      const asciiSize = [];
+      const asciiGlyph = [];
+      const asciiPhase = [];
+      const asciiGlow = [];
+
+      const haloPos = [];
+      const haloCol = [];
+      const haloPhase = [];
+
+      const connPos = [];
+      const connCol = [];
+      const connPhase = [];
+
+      const surfSamples = [];
+
+      function pushAscii(pos, col, size, glyphIdx, phase, glowWeight = 0.85) {
+        asciiPos.push(pos[0], pos[1], pos[2]);
+        asciiCol.push(col[0], col[1], col[2]);
+        asciiSize.push(size);
+        asciiGlyph.push(glyphIdx);
+        asciiPhase.push(phase);
+        asciiGlow.push(glowWeight);
+      }
+
+      function pushLine(arrPos, arrCol, arrPhase, p1, p2, c1, c2, phase) {
+        arrPos.push(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2]);
+        arrCol.push(c1[0], c1[1], c1[2], c1[3], c2[0], c2[1], c2[2], c2[3]);
+        arrPhase.push(phase, phase);
+      }
+
+      // =========================================================================
+      // 4. GENERATOR BOTANI BERBASIS STRUKTUR GRID ASCII HALUS
+      // =========================================================================
+
+      /**
+       * Tabung organik ASCII (batang induk, cabang tangkai, filamen benang sari, putik)
+       * Menggunakan Bishop Frame agar susunan karakter ASCII rapi mengikuti lengkungan.
+       */
+      function addAsciiTube(curveFn, radiusFn, rings, around, colFn, glyphFn, sizeRange, phaseBase, phaseSpan) {
+        const centers = [];
+        const tangents = [];
+        for (let i = 0; i <= rings; i++) {
+          centers.push(curveFn(i / rings));
+        }
+        for (let i = 0; i <= rings; i++) {
+          const p0 = centers[Math.max(0, i - 1)];
+          const p1 = centers[Math.min(rings, i + 1)];
+          tangents.push(norm(sub(p1, p0)));
+        }
+
+        const t0 = tangents[0];
+        const ref = Math.abs(t0[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        let nPrev = norm(cross(ref, t0));
+        let bPrev = norm(cross(t0, nPrev));
+
+        for (let i = 0; i <= rings; i++) {
+          const u = i / rings;
+          const ti = tangents[i];
+          const proj = sub(nPrev, scale(ti, dot(nPrev, ti)));
+          const N = Math.hypot(proj[0], proj[1], proj[2]) > 1e-6 ? norm(proj) : nPrev;
+          const B = norm(cross(ti, N));
+          nPrev = N;
+          bPrev = B;
+
+          const c = centers[i];
+          const r = radiusFn(u);
+
+          for (let j = 0; j < around; j++) {
+            const jitterAng = (j + randRange(-0.22, 0.22)) * ((Math.PI * 2) / around);
+            const outDir = norm(add(scale(N, Math.cos(jitterAng)), scale(B, Math.sin(jitterAng))));
+            const pos = add(c, scale(outDir, r));
+
+            // Pencahayaan arah sederhana agar dimensi tabung terasa
+            const shade = 0.62 + 0.38 * clamp(outDir[0] * 0.45 + outDir[2] * 0.85 + 0.25, 0, 1);
+            const baseCol = colFn(u, jitterAng);
+            const col = [baseCol[0] * shade, baseCol[1] * shade, baseCol[2] * shade];
+            const glyph = glyphFn(u, shade);
+
+            pushAscii(
+              pos,
+              col,
+              randRange(sizeRange[0], sizeRange[1]),
+              glyph,
+              phaseBase + u * phaseSpan,
+              0.55
+            );
+          }
+        }
+      }
+
+      /**
+       * Daun ramping melengkung dari karakter ASCII botani
+       */
+      function addAsciiLeaf(base, dir, length, width, arch = 0.24, phaseOffset = 0.12, phaseSpan = 0.13) {
+        const basis = makeBasis(dir);
+        const rows = 24;
+
+        for (let i = 1; i <= rows; i++) {
+          const u = clamp((i + randRange(-0.18, 0.18)) / rows, 0.02, 0.99);
+          const taper = Math.sin(Math.pow(u, 0.72) * Math.PI);
+          const halfW = taper * width * 0.5;
+          const cols = Math.max(3, Math.round(taper * 9));
+
+          for (let j = 0; j < cols; j++) {
+            const vf = cols === 1 ? 0.5 : j / (cols - 1);
+            const v = clamp(vf * 2 - 1 + randRange(-0.08, 0.08), -1, 1);
+            const absV = Math.abs(v);
+
+            const lx = v * halfW;
+            const lz = u * length;
+            const ly =
+              Math.sin(u * Math.PI) * arch * length -
+              Math.pow(u, 2.2) * arch * 0.75 * length -
+              (1 - v * v) * 0.018;
+
+            let p = add(base, scale(basis.z, lz));
+            p = add(p, scale(basis.x, lx));
+            p = add(p, scale(basis.y, ly));
+
+            const midrib = Math.exp(-absV * 12.0);
+            const baseCol = lerp3([0.14, 0.42, 0.17], [0.34, 0.68, 0.26], u * 0.7 + midrib * 0.45);
+            const glyph = midrib > 0.45 ? 6 : absV > 0.78 ? 1 : (rand() < 0.5 ? 2 : 4);
+
+            pushAscii(p, baseCol, randRange(2.1, 2.9), glyph, phaseOffset + u * phaseSpan, 0.50);
+
+            // Bulu hijau sangat halus di tepi daun
+            if (absV > 0.85 && rand() < 0.35) {
+              const outDir = norm(add(scale(basis.x, Math.sign(v || 1)), scale(basis.y, randRange(-0.1, 0.25))));
+              const tip = add(p, scale(outDir, randRange(0.018, 0.042)));
+              pushLine(
+                haloPos, haloCol, haloPhase,
+                p, tip,
+                [0.52, 0.84, 0.52, 0.20],
+                [0.52, 0.84, 0.52, 0.0],
+                phaseOffset + u * phaseSpan
+              );
+            }
+          }
+        }
+      }
+
+      /**
+       * Kuncup bunga Pink Lily berbasis ribuan titik karakter ASCII
+       */
+      function addAsciiBud(center, axis, L = 0.56, phaseOffset = 0.40, phaseSpan = 0.13) {
+        const basis = makeBasis(axis);
+        const rows = 26;
+
+        for (let i = 1; i < rows; i++) {
+          const u = i / rows;
+          const profile = Math.sin(Math.pow(u, 0.72) * Math.PI);
+          const around = Math.max(7, Math.round(profile * 22));
+
+          for (let j = 0; j < around; j++) {
+            const theta = ((j + randRange(-0.2, 0.2)) / around) * Math.PI * 2;
+            const rib = 1.0 + 0.095 * Math.cos(3.0 * theta);
+            const rad = profile * 0.185 * L * rib;
+            const bend = Math.sin(u * Math.PI) * 0.04 * L;
+
+            let p = add(center, scale(basis.z, u * L));
+            p = add(p, scale(basis.x, Math.cos(theta) * rad + bend));
+            p = add(p, scale(basis.y, Math.sin(theta) * rad));
+
+            const greenBud = [0.34, 0.66, 0.22];
+            const creamBud = [0.98, 0.85, 0.90];
+            const pinkBud  = [0.99, 0.42, 0.68];
+
+            let col = u < 0.48
+              ? lerp3(greenBud, creamBud, u / 0.48)
+              : lerp3(creamBud, pinkBud, (u - 0.48) / 0.52);
+
+            const seam = Math.pow(Math.max(0, Math.cos(3.0 * theta)), 6.0);
+            col = lerp3(col, [1.0, 0.93, 0.97], seam * 0.30);
+
+            const shade = 0.72 + 0.28 * Math.cos(theta - 0.7);
+            col = [col[0] * shade, col[1] * shade, col[2] * shade];
+
+            // Pilih karakter ASCII sesuai kecerahan dan alur kuncup
+            const glyph = seam > 0.4 ? 5 : (u > 0.6 ? (rand() < 0.5 ? 10 : 5) : (rand() < 0.5 ? 4 : 1));
+            const ptPhase = phaseOffset + u * phaseSpan;
+            pushAscii(p, col, randRange(2.2, 3.1), glyph, ptPhase, 0.75);
+
+            if (rand() < 0.22) surfSamples.push({ p, phase: ptPhase });
+
+            if (rand() < 0.22) {
+              const outDir = norm(add(scale(basis.x, Math.cos(theta)), scale(basis.y, Math.sin(theta))));
+              const tip = add(p, scale(outDir, randRange(0.022, 0.062)));
+              const hCol = u > 0.5 ? [1.0, 0.84, 0.92] : [0.74, 0.94, 0.64];
+              pushLine(
+                haloPos, haloCol, haloPhase,
+                p, tip,
+                [hCol[0], hCol[1], hCol[2], 0.24],
+                [hCol[0], hCol[1], hCol[2], 0.0],
+                ptPhase
+              );
+            }
+          }
+        }
+      }
+
+      /**
+       * Bunga Pink Oriental Lily utama — ribuan karakter ASCII bercahaya
+       * Tersusun rapi mengikuti kontur kelopak dengan jarak proporsional & siluet tajam.
+       */
+      function addAsciiPinkLily(center, axis, L = 0.86, phaseOffset = 0.18, roll = 0.0) {
+        const basis = makeBasis(axis);
+
+        for (let k = 0; k < 6; k++) {
+          const isInner = k % 2 === 0;
+          const angle = roll + (k * Math.PI) / 3 + (isInner ? 0.04 : -0.04);
+          const radial = add(scale(basis.x, Math.cos(angle)), scale(basis.y, Math.sin(angle)));
+          const side = add(scale(basis.x, -Math.sin(angle)), scale(basis.y, Math.cos(angle)));
+
+          const widthScale = isInner ? 0.30 : 0.25;
+          const lengthScale = isInner ? 1.02 : 0.96;
+          const recurve = isInner ? 0.42 : 0.50;
+          const layerOffset = isInner ? 0.026 * L : -0.022 * L;
+          const ruffleFreq = isInner ? 14.0 : 17.0;
+          const rufflePhase = k * 2.1;
+
+          // Bintik-bintik botani (speckles) khusus per kelopak
+          const spots = [];
+          const spotCount = 26;
+          for (let s = 0; s < spotCount; s++) {
+            spots.push({
+              u: randRange(0.16, 0.70),
+              v: randRange(-0.56, 0.56),
+              ru: randRange(0.020, 0.036),
+              rv: randRange(0.040, 0.072)
+            });
+          }
+
+          function evalPetalPos(u, v) {
+            const taper = Math.sin(Math.pow(u, 0.72) * Math.PI) * (1.0 - 0.18 * u);
+            const halfW = taper * widthScale * L;
+            const rDist = Math.pow(u, 0.88) * 0.92 * L * lengthScale;
+            const axial =
+              layerOffset +
+              Math.sin(u * 1.48) * 0.44 * L -
+              Math.pow(u, 2.45) * recurve * L;
+
+            const cup = (1.0 - v * v) * 0.068 * L * Math.sin(u * Math.PI);
+            const midGroove = -Math.exp(-Math.abs(v) * 10.0) * 0.022 * L * Math.sin(u * Math.PI);
+            const ruffle =
+              Math.sin(u * ruffleFreq + rufflePhase) *
+              0.022 *
+              L *
+              Math.pow(Math.abs(v), 1.8) *
+              Math.sin(u * Math.PI);
+
+            let p = add(center, scale(radial, rDist));
+            p = add(p, scale(side, v * halfW));
+            p = add(p, scale(basis.z, axial + cup + midGroove + ruffle));
+            return { p, taper };
+          }
+
+          // Grid terstruktur dengan jitter organik halus: menghasilkan ribuan titik ASCII
+          // yang rapat, halus, dan tidak menggumpal acak!
+          const rows = 36;
+          const maxCols = isInner ? 18 : 15;
+
+          for (let i = 1; i <= rows; i++) {
+            const u = clamp((i + randRange(-0.20, 0.20)) / (rows + 0.5), 0.02, 0.99);
+            const taper = Math.sin(Math.pow(u, 0.72) * Math.PI) * (1.0 - 0.18 * u);
+            const cols = Math.max(3, Math.round(taper * maxCols));
+
+            for (let j = 0; j < cols; j++) {
+              const vf = cols === 1 ? 0.5 : j / (cols - 1);
+              const v = clamp(vf * 2 - 1 + randRange(-0.045, 0.045), -1, 1);
+              const absV = Math.abs(v);
+              const p = evalPetalPos(u, v).p;
+
+              // Palet warna Pink Oriental Lily bercahaya
+              const throatGreen = [0.76, 0.96, 0.34]; // Pangkal hijau limau bercahaya
+              const midNectar   = [0.88, 0.96, 0.40]; // Garis nektar tengah
+              const deepRose    = [0.98, 0.26, 0.56]; // Rose pink pekat di tengah kelopak
+              const sakuraPink  = [1.00, 0.54, 0.76]; // Sakura pink lembut
+              const edgeCream   = [1.00, 0.93, 0.97]; // Pinggiran putih-pink bersinar
+              const spotColor   = [0.58, 0.04, 0.26]; // Bintik magenta gelap
+
+              let col = lerp3(deepRose, sakuraPink, clamp((absV - 0.08) / 0.66, 0, 1));
+
+              // Pinggiran kelopak putih-pink terang agar siluet tiap kelopak tajam
+              const edgeMask = clamp(Math.pow(absV, 2.2) * 0.88 + Math.max(0, (u - 0.78) / 0.22) * 0.42, 0, 0.92);
+              col = lerp3(col, edgeCream, edgeMask);
+
+              // Garis nektar hijau-kuning dari pusat
+              const ray = Math.exp(-absV * 6.8) * clamp((0.56 - u) / 0.50, 0, 1);
+              col = lerp3(col, midNectar, ray * 0.88);
+
+              // Tenggorokan bunga hijau limau
+              const throat = Math.exp(-u * 6.2);
+              col = lerp3(col, throatGreen, throat * 0.92);
+
+              // Deteksi bintik botani (speckles)
+              let isSpot = false;
+              if (u > 0.14 && u < 0.72 && absV < 0.62) {
+                for (let s = 0; s < spotCount; s++) {
+                  const sp = spots[s];
+                  const du = (u - sp.u) / sp.ru;
+                  const dv = (v - sp.v) / sp.rv;
+                  if (du * du + dv * dv < 1.0) {
+                    isSpot = true;
+                    col = lerp3(col, spotColor, 0.90);
+                    break;
+                  }
+                }
+              }
+
+              // Pencahayaan ringan berbasis volume kurva kelopak (non-Fresnel, murni kedalaman botani)
+              const depthLight = 0.78 + 0.24 * Math.sin(u * Math.PI) * (1.0 - 0.22 * absV);
+              col = [
+                clamp(col[0] * depthLight, 0, 1),
+                clamp(col[1] * depthLight, 0, 1),
+                clamp(col[2] * depthLight, 0, 1)
+              ];
+
+              // Pemetaan karakter ASCII berdasarkan anatomi & intensitas cahaya kelopak:
+              // - Bintik magenta: '@' (13) atau '#' (11)
+              // - Tepi kelopak bercahaya: '*' (5), ':' (1), '.' (0), '~' (3)
+              // - Garis tengah & pangkal: '#' (11), '%' (10), '+' (4), '=' (6)
+              // - Badan kelopak sakura: 'x' (8), 'o' (9), '+' (4), '*' (5), '%' (10)
+              let glyph;
+              let glowWeight = 0.82;
+              if (isSpot) {
+                glyph = rand() < 0.55 ? 13 : 11;
+                glowWeight = 0.25;
+              } else if (absV > 0.84 || u > 0.88) {
+                const rimPool = [5, 1, 3, 0];
+                glyph = rimPool[(rand() * rimPool.length) | 0];
+                glowWeight = 1.15;
+              } else if (throat > 0.42 || ray > 0.45) {
+                const corePool = [11, 10, 5, 4];
+                glyph = corePool[(rand() * corePool.length) | 0];
+                glowWeight = 1.05;
+              } else if (absV < 0.30) {
+                const midPool = [10, 11, 9, 8];
+                glyph = midPool[(rand() * midPool.length) | 0];
+                glowWeight = 0.88;
+              } else {
+                const bodyPool = [4, 5, 8, 9, 7, 10];
+                glyph = bodyPool[(rand() * bodyPool.length) | 0];
+                glowWeight = 0.78;
+              }
+
+              const ptSize = isSpot ? randRange(2.4, 3.2) : randRange(2.2, 3.25);
+              const ptPhase = phaseOffset + u * 0.18;
+              pushAscii(p, col, ptSize, glyph, ptPhase, glowWeight);
+
+              // Simpan sebagian titik beserta fasenya untuk jaring benang horizontal (CONN)
+              if ((i % 2 === 0) && (j === 0 || j === cols - 1 || j === (cols >> 1)) && rand() < 0.65) {
+                surfSamples.push({ p, phase: ptPhase });
+              }
+            }
+          }
+
+          // Bulu halus bercahaya (cilia) tipis di tepi kelopak seperti aura referensi
+          const edgeSteps = 62;
+          for (let e = 3; e < edgeSteps; e++) {
+            const u = e / edgeSteps;
+            for (const sideSign of [-1, 1]) {
+              const pEdge = evalPetalPos(u, sideSign * 0.99).p;
+              for (let h = 0; h < 2; h++) {
+                const outDir = norm(
+                  add(
+                    add(
+                      scale(side, sideSign * randRange(0.72, 1.0)),
+                      scale(radial, u > 0.72 ? randRange(0.45, 0.95) : randRange(0.05, 0.35))
+                    ),
+                    scale(basis.z, randRange(-0.26, 0.32))
+                  )
+                );
+                const len = randRange(0.026, 0.084) * L * (0.45 + 0.55 * Math.sin(u * Math.PI));
+                const tip = add(pEdge, scale(outDir, len));
+                pushLine(
+                  haloPos, haloCol, haloPhase,
+                  pEdge, tip,
+                  [1.0, 0.88, 0.95, randRange(0.18, 0.34)],
+                  [1.0, 0.70, 0.88, 0.0],
+                  phaseOffset + 0.03 + u * 0.17
+                );
+              }
+            }
+          }
+        }
+
+        // 6 Benang Sari (Stamens) + Kepala Sari (Anthers) berbentuk karakter ASCII bercahaya
+        for (let s = 0; s < 6; s++) {
+          const ang = roll + (s * Math.PI) / 3 + 0.28;
+          const rad = add(scale(basis.x, Math.cos(ang)), scale(basis.y, Math.sin(ang)));
+          const sideTan = add(scale(basis.x, -Math.sin(ang)), scale(basis.y, Math.cos(ang)));
+          const filLen = 0.56 * L;
+
+          const filCurve = (t) => {
+            const spread = Math.sin(t * 1.45) * 0.22 * L;
+            const lift = t * filLen + Math.sin(t * Math.PI) * 0.06 * L;
+            return add(add(center, scale(basis.z, lift)), scale(rad, spread));
+          };
+
+          addAsciiTube(
+            filCurve,
+            (t) => lerp(0.011, 0.005, t) * L,
+            16, 3,
+            (u) => lerp3([0.74, 0.96, 0.36], [1.0, 0.82, 0.90], u),
+            () => (rand() < 0.5 ? 14 : 1),
+            [1.9, 2.5],
+            phaseOffset + 0.07, 0.12
+          );
+
+          // Kepala sari oranye-karamel hangat menggunakan karakter '@' dan '#'
+          const tipCenter = filCurve(1.0);
+          const antherTilt = norm(add(scale(sideTan, 0.92), scale(basis.z, 0.28 * Math.sin(s * 1.7))));
+          const antherCurve = (t) => {
+            const sVal = (t - 0.5) * 0.14 * L;
+            const arch = (1 - Math.pow(t * 2 - 1, 2)) * 0.016 * L;
+            return add(add(tipCenter, scale(antherTilt, sVal)), scale(rad, arch));
+          };
+          addAsciiTube(
+            antherCurve,
+            (t) => Math.sin(t * Math.PI) * 0.025 * L + 0.003,
+            7, 5,
+            () => [randRange(0.92, 1.0), randRange(0.46, 0.62), randRange(0.10, 0.20)],
+            () => (rand() < 0.6 ? 13 : 11),
+            [2.4, 3.2],
+            phaseOffset + 0.17, 0.05
+          );
+        }
+
+        // 1 Putik Pusat (Pistil) + Kepala Putik (Stigma)
+        const pistilLen = 0.66 * L;
+        const pistilCurve = (t) => {
+          const curve = Math.sin(t * Math.PI) * 0.05 * L;
+          return add(add(center, scale(basis.z, t * pistilLen)), scale(basis.y, curve));
+        };
+        addAsciiTube(
+          pistilCurve,
+          (t) => lerp(0.014, 0.009, t) * L,
+          18, 4,
+          (u) => lerp3([0.72, 0.95, 0.36], [0.98, 0.72, 0.86], u),
+          () => (rand() < 0.5 ? 14 : 4),
+          [2.0, 2.6],
+          phaseOffset + 0.06, 0.12
+        );
+
+        const stigmaBase = pistilCurve(1.0);
+        for (let lobe = 0; lobe < 3; lobe++) {
+          const lAng = roll + (lobe * Math.PI * 2) / 3;
+          const lDir = add(scale(basis.x, Math.cos(lAng)), scale(basis.y, Math.sin(lAng)));
+          for (let step = 0; step < 7; step++) {
+            const t = step / 6;
+            const p = add(
+              stigmaBase,
+              add(scale(lDir, t * 0.036 * L), scale(basis.z, Math.sin(t * Math.PI) * 0.022 * L))
+            );
+            pushAscii(p, [0.98, 0.60, 0.80], randRange(2.5, 3.2), 12, phaseOffset + 0.18, 1.0);
+          }
+        }
+      }
+
+      // =========================================================================
+      // 5. KOMPOSISI BUKET PROPORSIONAL, BATANG UTUH, & KOREOFASE BAWAH-KE-ATAS
+      // =========================================================================
+      function buildScene() {
+        // Batang induk utuh merambat dari bawah (phase 0.02) hingga puncak (phase 0.36)
+        const stemPhase = (t) => 0.02 + t * 0.34;
+        const mainStemCurve = (t) =>
+          cubicBezier(
+            [-0.02, -2.45, -0.18],
+            [-0.06, -1.25, -0.16],
+            [0.08, -0.05, -0.14],
+            [0.14, 0.88, -0.12],
+            t
+          );
+
+        addAsciiTube(
+          mainStemCurve,
+          (t) => lerp(0.044, 0.020, t),
+          64, 7,
+          (u) => lerp3([0.12, 0.36, 0.14], [0.28, 0.62, 0.22], u),
+          (u, shade) => (shade > 0.85 ? 14 : (rand() < 0.5 ? 15 : 1)),
+          [2.0, 2.8],
+          0.02, 0.34
+        );
+
+        // 3 Bunga Lily Pink mekar TERAKHIR secara berurutan dari bawah ke atas
+        const blooms = [
+          {
+            c: [-0.34, -0.44, 0.22],
+            a: [-0.22, -0.18, 0.96],
+            L: 0.79,
+            p: 0.55,
+            roll: 0.36,
+            attachT: 0.52
+          },
+          {
+            c: [0.58, 0.16, 0.16],
+            a: [0.36, 0.04, 0.93],
+            L: 0.83,
+            p: 0.68,
+            roll: -0.24,
+            attachT: 0.66
+          },
+          {
+            c: [-0.58, 0.56, 0.16],
+            a: [-0.34, 0.16, 0.92],
+            L: 0.85,
+            p: 0.80,
+            roll: 0.18,
+            attachT: 0.78
+          }
+        ];
+
+        // 2 Kuncup Pink Muda berurutan dari bawah ke atas sebelum bunga utama mekar
+        const buds = [
+          {
+            c: [0.60, -0.60, 0.06],
+            a: [0.44, -0.78, 0.44],
+            L: 0.46,
+            p: 0.34,
+            span: 0.12,
+            attachT: 0.48
+          },
+          {
+            c: [0.16, 0.92, -0.10],
+            a: [0.16, 0.95, 0.26],
+            L: 0.56,
+            p: 0.47,
+            span: 0.11,
+            attachT: 0.98
+          }
+        ];
+
+        // Dedaunan ramping alami tumbuh menyusul saat batang mencapai tiap nodusnya
+        const leafConfigs = [
+          { t: 0.18, dir: [-0.72, -0.05, 0.36], len: 0.66, w: 0.16, arch: 0.24 },
+          { t: 0.20, dir: [0.76, -0.02, 0.42], len: 0.68, w: 0.16, arch: 0.24 },
+          { t: 0.28, dir: [-0.84, 0.12, 0.22], len: 0.74, w: 0.17, arch: 0.26 },
+          { t: 0.32, dir: [0.86, 0.14, 0.20], len: 0.76, w: 0.18, arch: 0.25 },
+          { t: 0.40, dir: [-0.82, 0.26, 0.28], len: 0.82, w: 0.19, arch: 0.24 },
+          { t: 0.44, dir: [0.80, 0.32, 0.22], len: 0.78, w: 0.18, arch: 0.22 },
+          { t: 0.56, dir: [0.68, 0.46, -0.18], len: 0.62, w: 0.15, arch: 0.18 },
+          { t: 0.60, dir: [-0.66, 0.44, -0.16], len: 0.60, w: 0.14, arch: 0.18 }
+        ];
+
+        for (let i = 0; i < leafConfigs.length; i++) {
+          const lf = leafConfigs[i];
+          const basePt = mainStemCurve(lf.t);
+          addAsciiLeaf(basePt, lf.dir, lf.len, lf.w, lf.arch, stemPhase(lf.t) + 0.01, 0.13);
+        }
+
+        // Cabang tangkai untuk kedua kuncup
+        for (let i = 0; i < buds.length; i++) {
+          const b = buds[i];
+          const attachPt = mainStemCurve(b.attachT);
+          const ctrl1 = add(attachPt, [b.c[0] * 0.35, b.attachT < 0.7 ? 0.12 : 0.08, 0.0]);
+          const ctrl2 = sub(b.c, scale(norm(b.a), 0.16));
+          const budBranch = (t) => cubicBezier(attachPt, ctrl1, ctrl2, b.c, t);
+
+          addAsciiTube(
+            budBranch,
+            (t) => lerp(0.020, 0.022, t),
+            18, 5,
+            (u) => lerp3([0.18, 0.48, 0.18], [0.32, 0.64, 0.22], u),
+            () => (rand() < 0.5 ? 14 : 1),
+            [1.9, 2.5],
+            stemPhase(b.attachT) + 0.04, 0.10
+          );
+
+          addAsciiBud(b.c, b.a, b.L, b.p, b.span);
+        }
+
+        // Cabang tangkai melengkung tersambung utuh ke setiap pangkal bunga, lalu bunga mekar terakhir
+        for (let i = 0; i < blooms.length; i++) {
+          const f = blooms[i];
+          const attachPt = mainStemCurve(f.attachT);
+          const backPt = sub(f.c, scale(norm(f.a), 0.05 * f.L));
+          const ctrl1 = add(attachPt, [f.c[0] * 0.28, 0.18, 0.02]);
+          const ctrl2 = sub(backPt, scale(norm(f.a), 0.26 * f.L));
+
+          const branchCurve = (t) => cubicBezier(attachPt, ctrl1, ctrl2, backPt, t);
+          addAsciiTube(
+            branchCurve,
+            (t) => lerp(0.024, 0.030, Math.pow(t, 3.0)),
+            24, 5,
+            (u) => lerp3([0.18, 0.48, 0.18], [0.34, 0.68, 0.24], u),
+            () => (rand() < 0.5 ? 14 : 15),
+            [1.9, 2.6],
+            stemPhase(f.attachT) + 0.05, 0.12
+          );
+
+          addAsciiPinkLily(f.c, f.a, f.L, f.p, f.roll);
+        }
+
+        // Partikel karakter ASCII kecil ('.', ':', '*', '+') melayang naik mengikuti ketinggian
+        for (let i = 0; i < 200; i++) {
+          const p = [randRange(-1.75, 1.75), randRange(-1.65, 1.65), randRange(-0.7, 0.7)];
+          const isPink = rand() > 0.35;
+          const col = isPink ? [1.0, 0.78, 0.90] : [0.78, 0.96, 0.80];
+          const dustGlyphs = [0, 1, 5, 4];
+          const yNorm = clamp((p[1] + 1.65) / 3.30, 0, 1);
+          const dustPhase = clamp(0.10 + yNorm * 0.82 + randRange(-0.04, 0.06), 0.08, 1.02);
+          pushAscii(
+            p,
+            col,
+            randRange(1.5, 2.5),
+            dustGlyphs[(rand() * dustGlyphs.length) | 0],
+            dustPhase,
+            1.15
+          );
+        }
+
+        // Jaring Benang Horizontal Tipis (CONN) berbasis binning sumbu Y yang tersinkron dengan pertumbuhan
+        const bins = new Map();
+        const bh = 0.022;
+        surfSamples.forEach((s, idx) => {
+          const p = s.p;
+          const k = Math.floor(p[1] / bh);
+          if (!bins.has(k)) bins.set(k, []);
+          bins.get(k).push(idx);
+        });
+
+        let made = 0;
+        let guard = 0;
+        while (made < 3400 && guard++ < 180000) {
+          const sa = surfSamples[(rand() * surfSamples.length) | 0];
+          const a = sa.p;
+          const row = bins.get(Math.floor(a[1] / bh));
+          if (!row || row.length < 2) continue;
+          const sb = surfSamples[row[(rand() * row.length) | 0]];
+          const b = sb.p;
+          const dx = Math.abs(a[0] - b[0]);
+          if (dx < 0.20 || dx > 1.38) continue;
+
+          // Diposisikan di belakang kelopak agar rapi & tidak mengaburkan wajah bunga ASCII
+          const z = Math.min(a[2], b[2]) - randRange(0.14, 0.32);
+          const alpha = randRange(0.042, 0.115);
+          const tint = [1.0, 0.89, 0.95, alpha];
+          const linePhase = Math.max(sa.phase, sb.phase) + randRange(0.02, 0.07);
+          pushLine(
+            connPos, connCol, connPhase,
+            [a[0], a[1], z],
+            [b[0], b[1], z],
+            tint,
+            tint,
+            linePhase
+          );
+          made++;
+        }
+      }
+
+      buildScene();
+
+      // =========================================================================
+      // 6. SHADER WEBGL (GLOWING ASCII POINT-SPRITES + SILK THREAD LINES)
+      // =========================================================================
+      function createShader(type, src) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(shader));
+        }
+        return shader;
+      }
+
+      function createProgram(vsSrc, fsSrc, attribs) {
+        const prog = gl.createProgram();
+        gl.attachShader(prog, createShader(gl.VERTEX_SHADER, vsSrc));
+        gl.attachShader(prog, createShader(gl.FRAGMENT_SHADER, fsSrc));
+        attribs.forEach((name, idx) => gl.bindAttribLocation(prog, idx, name));
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(prog));
+        }
+        return prog;
+      }
+
+      // Goyangan angin lembut 3D yang sinkron antara karakter ASCII, bulu tepi, dan jaring benang
+      const windGLSL = `
+        vec3 applyWind(vec3 pos, float t) {
+          float h = clamp((pos.y + 2.35) * 0.32, 0.0, 1.35);
+          float sway = h * h * 0.040;
+          pos.x += sin(t * 0.95 + pos.y * 1.25 + pos.z * 0.80) * sway;
+          pos.z += cos(t * 0.80 + pos.x * 1.10) * sway * 0.62;
+          pos.y += sin(t * 0.70 + pos.x * 0.75) * sway * 0.14;
+          return pos;
+        }
+      `;
+
+      // Shader Karakter ASCII Bercahaya (mendukung 2 pass: pass glow lembut + pass karakter tajam)
+      const asciiProg = createProgram(
+        `
+        attribute vec3 aPos;
+        attribute vec3 aCol;
+        attribute float aSize;
+        attribute float aGlyph;
+        attribute float aPhase;
+        attribute float aGlow;
+
+        uniform mat4 uMVP;
+        uniform float uTime;
+        uniform float uReveal;
+        uniform float uDpr;
+        uniform float uSizeScale;
+
+        varying vec3 vCol;
+        varying float vGlyph;
+        varying float vAlpha;
+        varying float vGlow;
+
+        ${windGLSL}
+
+        void main() {
+          vec3 p = applyWind(aPos, uTime);
+          float vis = smoothstep(aPhase - 0.025, aPhase + 0.055, uReveal);
+          float frontPulse = smoothstep(aPhase - 0.025, aPhase + 0.025, uReveal) * (1.0 - smoothstep(aPhase + 0.045, aPhase + 0.14, uReveal));
+          // Pudar lembut di pangkal batang paling bawah agar tetap muncul sejak awal merambat
+          float bottomFade = smoothstep(-2.46, -2.05, p.y);
+          // Kilau napas lembut tiap titik ASCII
+          float twinkle = 0.90 + 0.10 * sin(uTime * 2.1 + aPos.x * 8.0 + aPos.y * 6.5 + aPhase * 12.0);
+
+          gl_Position = uMVP * vec4(p, 1.0);
+          float rawSize = (aSize * uDpr * 14.5 * uSizeScale) / max(gl_Position.w, 0.55);
+          gl_PointSize = clamp(rawSize * (1.0 + frontPulse * 0.22), 2.0, 56.0) * vis * bottomFade;
+
+          vCol = aCol * twinkle;
+          vGlyph = aGlyph;
+          vAlpha = vis * bottomFade;
+          vGlow = aGlow + frontPulse * 0.85;
+        }
+        `,
+        `
+        precision highp float;
+
+        uniform sampler2D uAtlas;
+        uniform float uGlyphCount;
+        uniform float uPassMode; // 0.0 = inti karakter ASCII tajam, 1.0 = pendaran cahaya (glow)
+
+        varying vec3 vCol;
+        varying float vGlyph;
+        varying float vAlpha;
+        varying float vGlow;
+
+        void main() {
+          if (vAlpha < 0.02) discard;
+
+          float idx = floor(vGlyph + 0.5);
+          // Inset tipis 3% agar tepi sel atlas tidak bocor
+          float u = (idx + mix(0.03, 0.97, gl_PointCoord.x)) / uGlyphCount;
+          float v = mix(0.03, 0.97, gl_PointCoord.y);
+          float sampleA = texture2D(uAtlas, vec2(u, v)).a;
+
+          if (uPassMode < 0.5) {
+            // PASS INTI: huruf ASCII sangat tajam, rapi, & menulis ke Depth Buffer
+            float crisp = smoothstep(0.28, 0.62, sampleA);
+            if (crisp < 0.20) discard;
+            // Inti karakter sedikit lebih terang agar tampak bercahaya
+            vec3 coreCol = mix(vCol, vec3(1.0, 0.96, 0.98), crisp * 0.16 * vGlow);
+            gl_FragColor = vec4(coreCol, crisp * vAlpha);
+          } else {
+            // PASS GLOW: pendaran neon lembut di sekitar karakter ASCII (additive)
+            vec2 c = gl_PointCoord - 0.5;
+            float radialGlow = exp(-dot(c, c) * 9.5);
+            float halo = max(sampleA * 0.65, radialGlow * 0.52);
+            float a = halo * vAlpha * vGlow * 0.24;
+            if (a < 0.004) discard;
+            gl_FragColor = vec4(vCol, a);
+          }
+        }
+        `,
+        ["aPos", "aCol", "aSize", "aGlyph", "aPhase", "aGlow"]
+      );
+
+      // Shader garis halus untuk Jaring Benang Horizontal (CONN) & Bulu Tepi (HALO)
+      const lineProg = createProgram(
+        `
+        attribute vec3 aPos;
+        attribute vec4 aCol;
+        attribute float aPhase;
+
+        uniform mat4 uMVP;
+        uniform float uTime;
+        uniform float uReveal;
+
+        varying vec4 vCol;
+
+        ${windGLSL}
+
+        void main() {
+          vec3 p = applyWind(aPos, uTime);
+          float vis = smoothstep(aPhase - 0.025, aPhase + 0.055, uReveal);
+          float bottomFade = smoothstep(-2.46, -2.05, p.y);
+          gl_Position = uMVP * vec4(p, 1.0);
+          vCol = vec4(aCol.rgb, aCol.a * vis * bottomFade);
+        }
+        `,
+        `
+        precision mediump float;
+        varying vec4 vCol;
+
+        void main() {
+          if (vCol.a < 0.004) discard;
+          gl_FragColor = vCol;
+        }
+        `,
+        ["aPos", "aCol", "aPhase"]
+      );
+
+      // =========================================================================
+      // 7. UPLOAD BUFFER KE GPU
+      // =========================================================================
+      function makeVBO(data) {
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+        return buf;
+      }
+
+      const bufs = {
+        asciiPos: makeVBO(asciiPos),
+        asciiCol: makeVBO(asciiCol),
+        asciiSize: makeVBO(asciiSize),
+        asciiGlyph: makeVBO(asciiGlyph),
+        asciiPhase: makeVBO(asciiPhase),
+        asciiGlow: makeVBO(asciiGlow),
+        asciiCount: asciiPos.length / 3,
+
+        haloPos: makeVBO(haloPos),
+        haloCol: makeVBO(haloCol),
+        haloPhase: makeVBO(haloPhase),
+        haloCount: haloPos.length / 3,
+
+        connPos: makeVBO(connPos),
+        connCol: makeVBO(connCol),
+        connPhase: makeVBO(connPhase),
+        connCount: connPos.length / 3
+      };
+
+      // =========================================================================
+      // 8. MATRIKS KAMERA 3D & KONTROL INTERAKTIF (MOUSE + TOUCH / PINCH)
+      // =========================================================================
+      function mat4Perspective(fov, aspect, near, far) {
+        const f = 1.0 / Math.tan(fov / 2);
+        const nf = 1.0 / (near - far);
+        return new Float32Array([
+          f / aspect, 0, 0, 0,
+          0, f, 0, 0,
+          0, 0, (far + near) * nf, -1,
+          0, 0, 2 * far * near * nf, 0
+        ]);
+      }
+
+      function mat4LookAt(eye, center, up) {
+        const z = norm(sub(eye, center));
+        const x = norm(cross(up, z));
+        const y = cross(z, x);
+        return new Float32Array([
+          x[0], y[0], z[0], 0,
+          x[1], y[1], z[1], 0,
+          x[2], y[2], z[2], 0,
+          -dot(x, eye), -dot(y, eye), -dot(z, eye), 1
+        ]);
+      }
+
+      function mat4Mul(a, b) {
+        const out = new Float32Array(16);
+        for (let c = 0; c < 4; c++) {
+          for (let r = 0; r < 4; r++) {
+            out[c * 4 + r] =
+              a[0 * 4 + r] * b[c * 4 + 0] +
+              a[1 * 4 + r] * b[c * 4 + 1] +
+              a[2 * 4 + r] * b[c * 4 + 2] +
+              a[3 * 4 + r] * b[c * 4 + 3];
+          }
+        }
+        return out;
+      }
+
+      const DEFAULT_DIST = 4.65;
+      let yaw = 0.0;
+      let pitch = 0.03;
+      let targetYaw = 0.0;
+      let targetPitch = 0.03;
+      let dist = DEFAULT_DIST;
+      let targetDist = DEFAULT_DIST;
+      let showWeb = true;
+
+      let dragging = false;
+      let lastX = 0;
+      let lastY = 0;
+      let pinchStartDist = 0;
+      let pinchStartZoom = dist;
+
+      canvas.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        targetYaw -= dx * 0.0065;
+        targetPitch = clamp(targetPitch + dy * 0.0055, -0.78, 0.78);
+      });
+
+      canvas.addEventListener("pointerup", () => {
+        dragging = false;
+      });
+
+      canvas.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          targetDist = clamp(targetDist + e.deltaY * 0.0024, 2.3, 7.6);
+        },
+        { passive: false }
+      );
+
+      canvas.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.touches.length === 2) {
+            dragging = false;
+            pinchStartDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            pinchStartZoom = targetDist;
+          }
+        },
+        { passive: true }
+      );
+
+      canvas.addEventListener(
+        "touchmove",
+        (e) => {
+          if (e.touches.length === 2 && pinchStartDist > 0) {
+            const curDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            const ratio = pinchStartDist / Math.max(curDist, 10);
+            targetDist = clamp(pinchStartZoom * ratio, 2.3, 7.6);
+          }
+        },
+        { passive: true }
+      );
+
+      let simTime = 0;
+      const hud = document.getElementById("hud");
+      const btnShow = document.getElementById("btnShow");
+      const btnWeb = document.getElementById("btnWeb");
+
+      function toggleUI(hide) {
+        if (hide) {
+          hud.classList.add("hidden");
+          btnShow.classList.add("visible");
+        } else {
+          hud.classList.remove("hidden");
+          btnShow.classList.remove("visible");
+        }
+      }
+
+      document.getElementById("btnReplay").addEventListener("click", () => {
+        simTime = 0;
+      });
+
+      btnWeb.addEventListener("click", () => {
+        showWeb = !showWeb;
+        btnWeb.classList.toggle("active", showWeb);
+      });
+
+      document.getElementById("btnReset").addEventListener("click", () => {
+        targetYaw = 0.0;
+        targetPitch = 0.03;
+        targetDist = DEFAULT_DIST;
+      });
+
+      document.getElementById("btnHide").addEventListener("click", () => toggleUI(true));
+      btnShow.addEventListener("click", () => toggleUI(false));
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "h" || e.key === "H") {
+          toggleUI(!hud.classList.contains("hidden"));
+        } else if (e.key === "r" || e.key === "R") {
+          targetYaw = 0.0;
+          targetPitch = 0.03;
+          targetDist = DEFAULT_DIST;
+        }
+      });
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        return dpr;
+      }
+      let dpr = resize();
+      window.addEventListener("resize", () => {
+        dpr = resize();
+      });
+
+      function bindAttrib(idx, buf, size) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.enableVertexAttribArray(idx);
+        gl.vertexAttribPointer(idx, size, gl.FLOAT, false, 0, 0);
+      }
+
+      // =========================================================================
+      // 9. LOOP RENDER 60 FPS (JARING BENANG -> KARAKTER ASCII -> GLOW -> BULU TEPI)
+      // =========================================================================
+      let prevNow = performance.now();
+
+      function animate(now) {
+        const dt = Math.min((now - prevNow) * 0.001, 0.05);
+        prevNow = now;
+        simTime += dt;
+
+        const REVEAL_DURATION = 7.0;
+        const reveal = clamp((simTime / REVEAL_DURATION) * 1.16 - 0.04, -0.04, 1.16);
+
+        yaw = lerp(yaw, targetYaw, 0.08);
+        pitch = lerp(pitch, targetPitch, 0.08);
+        dist = lerp(dist, targetDist, 0.08);
+
+        const autoYaw = yaw + Math.sin(simTime * 0.30) * 0.14;
+        const aspect = canvas.width / Math.max(canvas.height, 1);
+        const portraitFactor = aspect < 0.75 ? 1.18 : 1.0;
+        const effDist = dist * portraitFactor;
+
+        const eye = [
+          Math.sin(autoYaw) * Math.cos(pitch) * effDist,
+          Math.sin(pitch) * effDist - 0.08,
+          Math.cos(autoYaw) * Math.cos(pitch) * effDist
+        ];
+
+        const proj = mat4Perspective((40 * Math.PI) / 180, aspect, 0.1, 35.0);
+        const view = mat4LookAt(eye, [0.0, -0.10, 0.0], [0, 1, 0]);
+        const mvp = mat4Mul(proj, view);
+
+        gl.clearColor(0.008, 0.004, 0.016, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.BLEND);
+
+        // --- PASS 1: INTI RIBUAN KARAKTER ASCII TAJAM (Depth-Tested) ---
+        gl.useProgram(asciiProg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, asciiAtlasTex);
+        gl.uniform1i(gl.getUniformLocation(asciiProg, "uAtlas"), 0);
+        gl.uniform1f(gl.getUniformLocation(asciiProg, "uGlyphCount"), ASCII_GLYPHS.length);
+        gl.uniformMatrix4fv(gl.getUniformLocation(asciiProg, "uMVP"), false, mvp);
+        gl.uniform1f(gl.getUniformLocation(asciiProg, "uTime"), simTime);
+        gl.uniform1f(gl.getUniformLocation(asciiProg, "uReveal"), reveal);
+        gl.uniform1f(gl.getUniformLocation(asciiProg, "uDpr"), dpr);
+
+        bindAttrib(0, bufs.asciiPos, 3);
+        bindAttrib(1, bufs.asciiCol, 3);
+        bindAttrib(2, bufs.asciiSize, 1);
+        bindAttrib(3, bufs.asciiGlyph, 1);
+        bindAttrib(4, bufs.asciiPhase, 1);
+        bindAttrib(5, bufs.asciiGlow, 1);
+
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1f(gl.getUniformLocation(asciiProg, "uPassMode"), 0.0);
+        gl.uniform1f(gl.getUniformLocation(asciiProg, "uSizeScale"), 1.0);
+        gl.drawArrays(gl.POINTS, 0, bufs.asciiCount);
+
+        // --- PASS 2: PENDAR CAHAYA LEMBUT DI SEKITAR TITIK ASCII (Additive Glow) ---
+        gl.depthMask(false);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        gl.uniform1f(gl.getUniformLocation(asciiProg, "uPassMode"), 1.0);
+        gl.uniform1f(gl.getUniformLocation(asciiProg, "uSizeScale"), 1.55);
+        gl.drawArrays(gl.POINTS, 0, bufs.asciiCount);
+
+        // --- PASS 3: JARING BENANG HORIZONTAL TIPIS (CONN) SEPERTI REFERENSI ---
+        gl.useProgram(lineProg);
+        gl.uniformMatrix4fv(gl.getUniformLocation(lineProg, "uMVP"), false, mvp);
+        gl.uniform1f(gl.getUniformLocation(lineProg, "uTime"), simTime);
+        gl.uniform1f(gl.getUniformLocation(lineProg, "uReveal"), reveal);
+
+        gl.disableVertexAttribArray(3);
+        gl.disableVertexAttribArray(4);
+        gl.disableVertexAttribArray(5);
+
+        if (showWeb) {
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthMask(false);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+
+          bindAttrib(0, bufs.connPos, 3);
+          bindAttrib(1, bufs.connCol, 4);
+          bindAttrib(2, bufs.connPhase, 1);
+          gl.drawArrays(gl.LINES, 0, bufs.connCount);
+        }
+
+        // --- PASS 4: AURA BULU HALUS DI TEPI KELOPAK & KUNCUP (HALO) ---
+        bindAttrib(0, bufs.haloPos, 3);
+        bindAttrib(1, bufs.haloCol, 4);
+        bindAttrib(2, bufs.haloPhase, 1);
+        gl.drawArrays(gl.LINES, 0, bufs.haloCount);
+
+        gl.depthMask(true);
+        requestAnimationFrame(animate);
+      }
+
+      requestAnimationFrame(animate);
+    }
+  </script>
+</body>
+</html>
